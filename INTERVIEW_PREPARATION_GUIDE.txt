@@ -1,0 +1,1241 @@
+================================================================================
+WAKEUP! – TECHNICAL INTERVIEW PREPARATION GUIDE
+================================================================================
+Built strictly from the actual source code in this repository.
+Application: WakeUp! – The Alarm You Can't Ignore
+Tagline: "Wake up your brain before you wake up your body."
+
+================================================================================
+SECTION 1: TECHNOLOGY STACK AND LIBRARIES
+================================================================================
+
+1. React (v19.1.0) & ReactDOM (v19.1.0)
+   - What it is: Component-based JavaScript UI library (React) and its browser
+     DOM renderer (ReactDOM).
+   - Why used: WakeUp! has stateful, real-time views (live clock, countdowns,
+     editable alarm list, full-screen active challenge overlay, statistics,
+     settings) that must stay synchronized cleanly.
+   - Problem solved: Eliminates brittle manual DOM manipulation (`document.getElementById`,
+     `innerHTML`) and lets the UI react declaratively to state updates.
+   - Integration: Mounted in `src/main.jsx` via `ReactDOM.createRoot(...).render(<App />)`.
+   - Dependency type: External npm runtime dependencies (`react`, `react-dom`).
+   - Alternatives & why not chosen:
+     * Vanilla JS: Harder to maintain cleanly across 5 screens and nested modals.
+     * Vue / Angular: React's hook model (`useState`, `useEffect`, `useRef`) is
+       lighter than Angular and widely expected in frontend interviews.
+
+2. JavaScript (ES2022+ ES Modules)
+   - What it is: The programming language powering both UI components and domain
+     logic.
+   - Why used: Runs natively in every browser with zero backend required.
+   - Problem solved: Enables local scheduling, mathematical/logical question
+     generation, answer normalization, and Web Audio synthesis offline.
+   - Integration: `"type": "module"` in `package.json`, `.js` and `.jsx` files
+     under `src/`.
+   - Dependency type: Built-in browser/runtime language.
+   - Alternatives & why not chosen: TypeScript adds compile-time types, but
+     plain JavaScript was chosen to keep the codebase beginner-friendly and
+     immediately readable without type annotation overhead.
+
+3. Vite (v7.3.8) & @vitejs/plugin-react (v4.4.1)
+   - What it is: Next-generation frontend build tool and development server.
+   - Why used: Transforms JSX, bundles ES modules, and provides instant Hot
+     Module Replacement (HMR).
+   - Problem solved: Browsers do not natively understand `.jsx` files or
+     Tailwind v4 directives without compilation.
+   - Integration: `vite.config.js` configures `react()` and `tailwindcss()`.
+   - Dependency type: External devDependencies.
+   - Alternatives & why not chosen: Create React App (CRA) is deprecated and
+     much slower; Webpack requires complex manual configuration.
+
+4. Tailwind CSS (v4.1.7) & @tailwindcss/vite (v4.1.7)
+   - What it is: Utility-first CSS framework integrated via Vite plugin.
+   - Why used: Builds a cohesive dark-navy (`#090d16`, `#111827`) and violet/blue
+     responsive UI rapidly without CSS file bloat.
+   - Problem solved: Ensures consistent spacing, typography, responsiveness
+     (`sm:`, `md:`, `lg:`), and zero unused CSS in production.
+   - Integration: `@import "tailwindcss";` in `src/styles/index.css` and
+     `tailwindcss()` in `vite.config.js`.
+   - Dependency type: External devDependencies.
+   - Alternatives & why not chosen: Bootstrap feels generic; raw custom CSS files
+     require naming and maintaining hundreds of selectors.
+
+5. Lucide React (v0.511.0)
+   - What it is: Tree-shakable vector icon library for React.
+   - Why used: Provides crisp icons (`AlarmClock`, `BellRing`, `Volume2`, `Flame`,
+     `ShieldAlert`, etc.) matching the minimalist dark UI.
+   - Integration: Named imports inside components in `src/components/*.jsx`.
+   - Dependency type: External runtime dependency.
+   - Alternatives & why not chosen: FontAwesome adds larger font/CSS bundles;
+     hand-writing dozens of inline `<svg>` paths clutters JSX.
+
+6. Web Storage API (`window.localStorage`)
+   - What it is: Built-in synchronous key-value browser storage persisted across
+     page reloads.
+   - Why used: Persists alarms, settings, wake-up stats, triggered occurrence
+     keys, heartbeat timestamps, and mid-ring active alarm sessions locally.
+   - Problem solved: Prevents losing user alarms and statistics on refresh
+     without setting up a backend database.
+   - Integration: Wrapped safely in `src/utils/storage.js`.
+   - Dependency type: Built-in Browser API.
+   - Alternatives & why not chosen: IndexedDB is asynchronous and overkill for
+     small JSON objects; a remote DB (MongoDB/Postgres) requires servers and
+     network connectivity.
+
+7. Web Audio API (`window.AudioContext` / `window.webkitAudioContext`)
+   - What it is: Built-in browser audio synthesis and routing graph API.
+   - Why used: Generates 5 distinct alarm tones mathematically using
+     `OscillatorNode` and `GainNode` with real-time volume control.
+   - Problem solved: Guarantees alarm audio works offline with zero broken MP3
+     URLs or external audio libraries (such as Howler.js).
+   - Integration: Encapsulated in `src/utils/audioManager.js`.
+   - Dependency type: Built-in Browser API.
+   - Alternatives & why not chosen: HTML5 `<audio>` tags with MP3 files can fail
+     if assets go missing or network drops, and offer less control over custom
+     synthesized tone loops.
+
+8. Web Notifications API (`window.Notification`)
+   - What it is: Built-in browser API for desktop/system notification popups.
+   - Why used: Displays optional supplementary alerts when an alarm triggers.
+   - Integration: `requestNotificationPermission()` and
+     `sendSupplementaryNotification()` in `src/logic/scheduler.js`.
+   - Dependency type: Built-in Browser API.
+   - Alternatives & why not chosen: Push API requires a backend push server and
+     VAPID keys, which violates the local zero-server requirement.
+
+9. Page Visibility & Window Focus APIs (`document.visibilityState`, `focus`)
+   - What it is: Built-in DOM events notifying when a user switches back to the
+     browser tab.
+   - Why used: Recovers immediately from browser background timer throttling.
+   - Integration: Registered in `App.jsx` inside the scheduler `useEffect`.
+   - Dependency type: Built-in Browser API.
+
+10. Native JavaScript `Date` & `Math` / `crypto.randomUUID`
+    - What it is: Built-in standard library objects.
+    - Why used: Local date/time arithmetic (`timeUtils.js`), random puzzle
+      generation (`questionGenerator.js`), and unique ID creation
+      (`alarmManager.js`).
+    - Alternatives & why not chosen: `moment.js` (deprecated/heavy) or `dayjs`
+      were unnecessary because native `Date(year, month, day + offset, h, m)`
+      cleanly handles midnight and month rollovers.
+
+Note: No state-management libraries (Redux/Zustand), no routing libraries
+(React Router—navigation uses React state `currentView`), and no charting
+libraries (Recharts/Chart.js—charts are built directly with Tailwind CSS flex/bar
+layouts in `Statistics.jsx`) are used in this project.
+
+================================================================================
+SECTION 2: COMPLETE FILE-BY-FILE EXPLANATION
+================================================================================
+
+1. `package.json`
+   - Responsibility: Declares project metadata, npm scripts (`dev`, `build`,
+     `preview`), runtime dependencies, and devDependencies.
+   - Why it exists: Standard Node/npm manifest used by `npm install` and Vite.
+   - Depends on / depended by: Read by npm and Vite CLI.
+
+2. `vite.config.js`
+   - Responsibility: Configures Vite with `@vitejs/plugin-react` and
+     `@tailwindcss/vite`.
+   - Imports: `defineConfig` (`vite`), `react`, `tailwindcss`.
+   - Exports: Default Vite configuration object.
+
+3. `index.html`
+   - Responsibility: Single-page application HTML shell, Google Fonts (`Inter`
+     and `JetBrains Mono`), and `<div id="root"></div>` mount target.
+   - Depends on: Loads `/src/main.jsx` as an ES module script.
+
+4. `src/styles/index.css`
+   - Responsibility: Loads Tailwind CSS v4 (`@import "tailwindcss";`), defines
+     font variables (`--font-sans`, `--font-mono`), dark theme base styles,
+     custom keyframes (`subtle-pulse`, `ring-shake`, `fade-in-up`), and dark
+     scrollbar styling.
+   - Imported by: `src/main.jsx`.
+
+5. `src/main.jsx`
+   - Responsibility: Application entry point mounting `<App />` inside
+     `<React.StrictMode>` onto `#root`.
+   - Imports: `React`, `ReactDOM`, `App.jsx`, `./styles/index.css`.
+
+6. `src/utils/storage.js`
+   - Responsibility: Centralized, crash-safe wrapper around `localStorage` plus
+     the canonical `STORAGE_KEYS` dictionary.
+   - Exports: `STORAGE_KEYS`, `loadFromStorage`, `saveToStorage`,
+     `removeFromStorage`, `clearAllWakeupStorage`.
+   - Depended on by: `alarmManager.js`, `scheduler.js`, `settingsManager.js`,
+     `statisticsManager.js`, `App.jsx`.
+
+7. `src/utils/timeUtils.js`
+   - Responsibility: All date/time formatting, countdown formatting, weekday
+     matching, occurrence-key generation, and next-occurrence calculation.
+   - Exports: `DAYS_OF_WEEK`, `padTwo`, `formatDigitalTime`, `formatAlarmTime`,
+     `formatFullDate`, `formatCountdown`, `formatDurationSeconds`,
+     `doesAlarmMatchDay`, `formatRepeatLabel`, `getOccurrenceKey`,
+     `calculateNextOccurrence`.
+   - Depended on by: `alarmManager.js`, `scheduler.js`, `AlarmCard.jsx`,
+     `AlarmForm.jsx`, `Dashboard.jsx`, `ActiveAlarm.jsx`, `Statistics.jsx`.
+
+8. `src/utils/audioManager.js`
+   - Responsibility: Web Audio API synthesizer for 5 alarm tones, volume
+     control, autoplay unlocking, short tone previews, and instant stopping.
+   - Exports: `ALARM_TONES`, `isAudioSupported`, `getAudioStatus`,
+     `unlockAudio`, `startAlarmSound`, `updateVolume`, `previewTone`,
+     `stopAlarmSound`.
+   - Depended on by: `App.jsx`, `AlarmCard.jsx`, `AlarmForm.jsx`, `Settings.jsx`.
+
+9. `src/logic/adaptiveDifficulty.js`
+   - Responsibility: State machine adapting challenge difficulty and format on
+     consecutive incorrect answers and resetting on success.
+   - Exports: `DIFFICULTY_LEVELS`, `DIFFICULTY_LABELS`, `createAdaptiveState`,
+     `processIncorrectAttempt`, `processCorrectAttempt`.
+   - Depended on by: `App.jsx`, `AlarmForm.jsx`, `QuestionDisplay.jsx`,
+     `Settings.jsx`.
+
+10. `src/logic/questionGenerator.js`
+    - Responsibility: Generates dynamic, unambiguous Math, English, and Logical
+      Reasoning puzzles and validates user answers.
+    - Exports: `QUESTION_CATEGORIES`, `generateQuestion`, `validateAnswer`.
+    - Depended on by: `App.jsx`, `AlarmForm.jsx`, `Settings.jsx`.
+
+11. `src/logic/alarmManager.js`
+    - Responsibility: Alarm defaults, validation, CRUD operations persisted to
+      LocalStorage, next-alarm lookup, and schedule-based sorting.
+    - Imports: `storage.js`, `timeUtils.js`.
+    - Exports: `ALLOWED_DURATIONS`, `createDefaultAlarmDraft`,
+      `validateAlarmInput`, `loadAlarms`, `saveAlarms`, `createAlarm`,
+      `updateAlarm`, `toggleAlarmEnabled`, `deleteAlarmById`,
+      `getNextScheduledAlarm`, `getSortedAlarmsWithSchedule`.
+    - Depended on by: `App.jsx`, `AlarmForm.jsx`, `Settings.jsx`.
+
+12. `src/logic/scheduler.js`
+    - Responsibility: Detects due alarms within a 60s window, prevents
+      duplicate triggers per occurrence, detects missed alarms via heartbeat,
+      and manages supplementary Web Notifications.
+    - Imports: `storage.js`, `timeUtils.js`.
+    - Exports: `TRIGGER_WINDOW_MS`, `loadTriggeredOccurrences`,
+      `markOccurrenceTriggered`, `findDueAlarm`, `findMissedAlarms`,
+      `sendSupplementaryNotification`, `requestNotificationPermission`.
+    - Depended on by: `App.jsx`.
+
+13. `src/logic/statisticsManager.js`
+    - Responsibility: Persists wake-up counters, streaks, and activity history,
+      and computes derived averages and success rates.
+    - Imports: `storage.js`.
+    - Exports: `DEFAULT_STATS`, `loadStats`, `saveStats`, `resetAllStats`,
+      `incrementScheduledStat`, `recordSuccessfulWakeup`,
+      `recordTimedOutWakeup`, `recordMissedAlarm`, `recordOverrideWakeup`,
+      `getDerivedStats`.
+    - Depended on by: `App.jsx`, `Statistics.jsx`.
+
+14. `src/logic/settingsManager.js`
+    - Responsibility: Defines default user settings and persists updates.
+    - Imports: `storage.js`.
+    - Exports: `DEFAULT_SETTINGS`, `loadSettings`, `saveSettings`,
+      `resetSettingsToDefault`.
+    - Depended on by: `App.jsx`.
+
+15. `src/App.jsx`
+    - Responsibility: Central application orchestrator managing global state,
+      500ms clock/scheduler loop, 5s heartbeat, visibility recovery, alarm
+      session lifecycle, and view switching.
+    - Imports: All logic/utils modules and top-level screen components.
+
+16. `src/components/Navigation.jsx`
+    - Responsibility: Responsive header + mobile bottom navigation bar with
+      audio-status pill and notification badge.
+
+17. `src/components/AudioSetupModal.jsx`
+    - Responsibility: Startup onboarding dialog prompting user interaction to
+      unlock Web Audio and explaining browser alarm constraints.
+
+18. `src/components/Dashboard.jsx`
+    - Responsibility: Main landing view with live digital clock, date, daily
+      quote, next-alarm hero card, audio/missed-alarm banners, and alarm list.
+    - Imports: `timeUtils.js`, `AlarmCard.jsx`.
+
+19. `src/components/AlarmCard.jsx`
+    - Responsibility: Displays one alarm's time, countdown, badges, enable
+      switch, Test Now button, Edit button, and Delete button.
+    - Imports: `timeUtils.js`, `audioManager.js`.
+
+20. `src/components/AlarmForm.jsx`
+    - Responsibility: Create/Edit alarm form with 12h/24h input, repeat days,
+      tone preview, volume slider, challenge options, and live next-ring time.
+    - Imports: `alarmManager.js`, `adaptiveDifficulty.js`,
+      `questionGenerator.js`, `audioManager.js`, `timeUtils.js`.
+
+21. `src/components/QuestionDisplay.jsx`
+    - Responsibility: Renders active challenge badges, prompt, MCQ options or
+      Enter-guarded text input, collapsible numeric keypad, and error banner.
+    - Imports: `adaptiveDifficulty.js`.
+
+22. `src/components/ActiveAlarm.jsx`
+    - Responsibility: Full-screen non-dismissible overlay handling `ringing`,
+      `timeout`, and `success` phases, Escape-key blocking, audio fallback,
+      and guarded two-step Emergency Override modal.
+    - Imports: `timeUtils.js`, `QuestionDisplay.jsx`.
+
+23. `src/components/Statistics.jsx`
+    - Responsibility: Renders 8 metric cards, Outcome Breakdown chart, Recent
+      Solve Time bar chart, and Recent Activity Log.
+    - Imports: `statisticsManager.js`, `timeUtils.js`.
+
+24. `src/components/Settings.jsx`
+    - Responsibility: Manages default alarm preferences, clock/adaptive/
+      notification/override toggles, and confirmation-guarded data resets.
+    - Imports: `alarmManager.js`, `adaptiveDifficulty.js`,
+      `questionGenerator.js`, `audioManager.js`.
+
+================================================================================
+SECTION 3: FUNCTION-BY-FUNCTION EXPLANATION
+================================================================================
+
+--- src/utils/storage.js ---
+1. loadFromStorage(key, fallbackValue)
+   - Purpose: Reads and JSON-parses a LocalStorage entry safely.
+   - Params: `key` (string), `fallbackValue` (any).
+   - Returns: Parsed JS value or `fallbackValue`.
+   - Called by: `loadAlarms`, `loadSettings`, `loadStats`,
+     `loadTriggeredOccurrences`, `App.jsx`.
+   - Why chosen: Wraps `JSON.parse` in `try/catch` so corrupt JSON never crashes
+     the app on startup.
+   - Example: `loadFromStorage('wakeup_alarms', [])` -> returns `[]` on first visit.
+
+2. saveToStorage(key, value)
+   - Purpose: Serializes a JS value to JSON and stores it in `localStorage`.
+   - Params: `key` (string), `value` (any).
+   - Returns: `true` on success, `false` if storage quota/access fails.
+   - Called by: `saveAlarms`, `saveSettings`, `saveStats`,
+     `markOccurrenceTriggered`, `App.jsx`.
+   - Example: `saveToStorage('wakeup_settings', settings)`.
+
+3. removeFromStorage(key) & clearAllWakeupStorage()
+   - Purpose: Removes one or all `wakeup_*` keys cleanly.
+   - Params: `key` (string) / none.
+   - Returns: Boolean / void.
+   - Called by: `App.jsx` (clears `wakeup_active_alarm` after dismissal).
+
+--- src/utils/timeUtils.js ---
+4. padTwo(value)
+   - Purpose: Zero-pads integers `< 10` to 2 characters (`7` -> `"07"`).
+   - Params: `value` (number). Returns: string.
+   - Called by: `formatDigitalTime`, `formatAlarmTime`, `getOccurrenceKey`,
+     `AlarmForm.jsx`.
+
+5. formatDigitalTime(date, use24Hour)
+   - Purpose: Splits a `Date` into `{ timeText, secondsText, period }`.
+   - Params: `date` (Date), `use24Hour` (boolean).
+   - Called by: `Dashboard.jsx`, `ActiveAlarm.jsx`.
+   - Example: `new Date(2026,10,26,20,35,9)` with `false` -> `{ timeText: '08:35', secondsText: '09', period: 'PM' }`.
+
+6. formatAlarmTime(hour24, minute, use24Hour)
+   - Purpose: Formats stored 24-hour alarm time into `"07:00 AM"` or `"07:00"`.
+   - Called by: `AlarmCard.jsx`, `Dashboard.jsx`, `AlarmForm.jsx`, `scheduler.js`.
+
+7. formatFullDate(date)
+   - Purpose: Formats readable weekday + date string (`"Thursday, Nov 26, 2026"`).
+   - Called by: `Dashboard.jsx`.
+
+8. formatCountdown(ms)
+   - Purpose: Converts remaining milliseconds into `"5h 24m 12s"` or `"45s"`.
+   - Called by: `Dashboard.jsx`, `AlarmCard.jsx`, `AlarmForm.jsx`.
+
+9. formatDurationSeconds(totalSeconds)
+   - Purpose: Formats elapsed seconds into `"1m 15s"` or `"23s"`.
+   - Called by: `ActiveAlarm.jsx`, `Statistics.jsx`.
+
+10. doesAlarmMatchDay(alarm, dayIndex)
+    - Purpose: Checks whether an alarm's repeat rule matches weekday `0..6`.
+    - Called by: `calculateNextOccurrence`, `findDueAlarm`, `findMissedAlarms`.
+    - Example: `doesAlarmMatchDay({ repeatType: 'weekdays' }, 6)` -> `false` (Saturday).
+
+11. formatRepeatLabel(alarm)
+    - Purpose: Produces human-readable repeat summary (`"Weekdays (Mon–Fri)"`, `"Mon, Wed"`).
+    - Called by: `AlarmCard.jsx`, `Dashboard.jsx`.
+
+12. getOccurrenceKey(alarmId, timestampMs)
+    - Purpose: Builds `"alarmId_YYYY-MM-DD_HH:MM"` using local wall-clock time.
+    - Called by: `findDueAlarm`, `findMissedAlarms`.
+    - Why chosen: Ensures exact per-minute deduplication across refreshes.
+
+13. calculateNextOccurrence(alarm, referenceDate)
+    - Purpose: Computes next future `Date` matching the alarm schedule.
+    - Params: `alarm` (object), `referenceDate` (Date).
+    - Returns: `Date` or `null`.
+    - Called by: `getNextScheduledAlarm`, `getSortedAlarmsWithSchedule`, `AlarmForm.jsx`.
+    - Why chosen: Looping `dayOffset = 0..7` handles midnight rollovers, month
+      ends, and custom weekly schedules uniformly without special-case branches.
+    - Example: At `23:50`, an everyday `06:15` alarm skips `dayOffset=0` (`<= ref`)
+      and returns `dayOffset=1` at `06:15` tomorrow.
+
+--- src/utils/audioManager.js ---
+14. isAudioSupported() & ensureAudioContext() & getAudioStatus()
+    - Purpose: Checks Web Audio support, lazily creates `AudioContext`, and
+      reports `'unsupported' | 'locked' | 'ready' | 'playing'`.
+    - Called by: `unlockAudio`, `startAlarmSound`, `App.jsx`.
+
+15. unlockAudio()
+    - Purpose: Resumes `AudioContext` and plays a silent 1-sample buffer inside
+      a user gesture to bypass autoplay blocking.
+    - Returns: `Promise<{ ok, state, error? }>`.
+    - Called by: `App.jsx` (`handleUnlockAudio`).
+
+16. playToneBurst(ctx, destination, freq, startOffset, duration, type, peakGain)
+    - Purpose: Schedules one clean enveloped oscillator note and cleans up its
+      references in `onended`.
+    - Called by: `triggerTonePattern`.
+
+17. triggerTonePattern(ctx, destination, toneId)
+    - Purpose: Plays one rhythmic bar for the chosen tone (`classic-beep`,
+      `urgent-pulse`, `chime-bell`, `siren-wave`, `retro-arcade`) and returns
+      the loop cycle duration in milliseconds.
+    - Called by: `startAlarmSound`.
+
+18. startAlarmSound(toneId, volume)
+    - Purpose: Starts looping alarm sound via `masterGain` and `setInterval`.
+    - Called by: `App.jsx` (`triggerAlarmSession`, `handleRetryAfterTimeout`,
+      startup recovery) and `previewTone`.
+
+19. updateVolume(volume) & previewTone(toneId, volume, durationMs)
+    - Purpose: Adjusts active gain or plays a 1.4s preview that auto-stops.
+    - Called by: `AlarmForm.jsx`, `Settings.jsx`.
+
+20. stopAlarmSound()
+    - Purpose: Clears interval/timeout, stops and disconnects all oscillators,
+      and disconnects `masterGain` immediately.
+    - Called by: `App.jsx`, `AlarmForm.jsx`, `Settings.jsx`, `startAlarmSound`.
+
+--- src/logic/questionGenerator.js ---
+21. randomInt(min, max), pickRandom(items), shuffleArray(items), buildNumericOptions(correctNum)
+    - Purpose: Internal helpers for unbiased randomization (Fisher-Yates
+      shuffle) and generating 3 distinct plausible numeric MCQ distractors.
+
+22. generateMathQuestion(difficulty, preferAlternateFormat)
+    - Purpose: Generates exact-integer math problems (addition, subtraction,
+      multiplication, division, percentages, fractions, expressions, missing
+      number) scaled to `easy`, `medium`, or `hard`.
+    - Why chosen: Generating `divisor` and `quotient` before `dividend`
+      guarantees exact integer division every time.
+
+23. generateEnglishQuestion(difficulty, preferAlternateFormat)
+    - Purpose: Picks from curated `ENGLISH_BANK` tiers covering synonyms,
+      antonyms, spelling, fill-in-the-blank, grammar, word meaning, and
+      sentence correction in both `'mcq'` and `'text'` formats.
+
+24. generateLogicQuestion(difficulty, preferAlternateFormat)
+    - Purpose: Generates number sequences (arithmetic, geometric, increasing
+      difference, Fibonacci), alphabet sequences, A=1..Z=26 letter-value sums,
+      odd-one-out puzzles, and ordering/modular day deductions.
+
+25. generateQuestion({ category, difficulty, avoidPrompt, preferAlternateFormat })
+    - Purpose: Public entry point resolving `'mixed'` category and avoiding
+      repeating the previous prompt.
+    - Called by: `App.jsx`.
+
+26. normalizeAnswer(value) & validateAnswer(question, rawInput)
+    - Purpose: Trims/lowercases input, rejects empty submissions, checks
+      `acceptedAnswers` and numeric equivalence (`"042"` == `"42"`).
+    - Called by: `App.jsx` (`handleSubmitAnswer`).
+
+--- src/logic/adaptiveDifficulty.js ---
+27. createAdaptiveState(initialDifficulty, adaptiveEnabled)
+    - Purpose: Initializes adaptive difficulty tracking starting at
+      `initialDifficulty` (default `'easy'`).
+    - Called by: `App.jsx` (`triggerAlarmSession`, `handleRetryAfterTimeout`).
+
+28. processIncorrectAttempt(state)
+    - Purpose: Increments `consecutiveWrong` & `totalIncorrect`; decides whether
+      to keep same question (1st miss), replace question at same tier (2nd miss),
+      step up difficulty or switch format (3rd miss), or alternate format / ease
+      from Hard at 5+ misses.
+    - Returns: `{ nextState, shouldGenerateNewQuestion }`.
+    - Called by: `App.jsx` (`handleSubmitAnswer`).
+
+29. processCorrectAttempt(state)
+    - Purpose: Resets `consecutiveWrong` to `0` and `preferAlternateFormat` to
+      `false`.
+    - Called by: `App.jsx` (`handleSubmitAnswer`).
+
+--- src/logic/alarmManager.js ---
+30. createDefaultAlarmDraft(settings) & generateAlarmId()
+    - Purpose: Builds initial form state from user defaults and creates unique
+      UUIDs (`crypto.randomUUID` with timestamp fallback).
+
+31. validateAlarmInput(data)
+    - Purpose: Validates hour/minute bounds, non-empty label <= 50 chars, custom
+      days presence, allowed durations, and volume range.
+    - Called by: `AlarmForm.jsx` (`handleSubmit`).
+
+32. loadAlarms(), saveAlarms(), createAlarm(), updateAlarm(), toggleAlarmEnabled(), deleteAlarmById()
+    - Purpose: Immutable CRUD updates immediately synced to LocalStorage.
+    - Called by: `App.jsx`, `Settings.jsx`.
+
+33. getNextScheduledAlarm(alarms, referenceDate) & getSortedAlarmsWithSchedule(alarms, referenceDate)
+    - Purpose: Finds the soonest enabled alarm and returns all alarms sorted
+      enabled-first, soonest-first.
+    - Called by: `App.jsx`.
+
+--- src/logic/scheduler.js ---
+34. loadTriggeredOccurrences() & markOccurrenceTriggered(occurrenceKey, timestampMs)
+    - Purpose: Loads and updates triggered-occurrence map while pruning keys
+      older than 48 hours.
+
+35. findDueAlarm(alarms, now, triggeredMap)
+    - Purpose: Checks whether any enabled alarm matches today and falls within
+      `[scheduledMs, scheduledMs + 60000)` without already being triggered.
+    - Called by: `App.jsx` (`evaluateTick`).
+
+36. findMissedAlarms(alarms, lastHeartbeatMs, now, triggeredMap)
+    - Purpose: Finds alarms whose 60s trigger window elapsed between the last
+      recorded heartbeat and `now` (capped at 24h back).
+    - Called by: `App.jsx` (`checkMissedOnResume`).
+
+37. sendSupplementaryNotification(alarm, use24Hour) & requestNotificationPermission()
+    - Purpose: Fires optional Web Notifications when granted and requests
+      browser permission safely.
+    - Called by: `App.jsx`.
+
+--- src/logic/statisticsManager.js ---
+38. loadStats(), saveStats(), resetAllStats(), incrementScheduledStat()
+    - Purpose: Loads, persists, resets, and counts scheduled alarms.
+
+39. recordSuccessfulWakeup(), recordTimedOutWakeup(), recordMissedAlarm(), recordOverrideWakeup()
+    - Purpose: Logs event outcomes into `history` (capped at 30), increments
+      outcome totals, updates streaks (only `success` increments streak; all
+      other outcomes reset `currentStreak` to `0`).
+
+40. getDerivedStats(stats)
+    - Purpose: Safely computes `totalAttemptsRecorded`, `avgSolveTimeSeconds`,
+      `avgIncorrectAttempts`, and `successRate` (guarding division by zero).
+    - Called by: `Statistics.jsx`.
+
+--- src/logic/settingsManager.js ---
+41. loadSettings(), saveSettings(), resetSettingsToDefault()
+    - Purpose: Loads/merges and saves application preferences in LocalStorage.
+
+--- src/App.jsx & Components ---
+42. App() (and internal handlers: `handleUnlockAudio`, `handleRequestNotifications`,
+    `triggerAlarmSession`, `checkMissedOnResume`, `evaluateTick`,
+    `handleSaveAlarm`, `handleToggleAlarm`, `handleEditAlarm`, `handleDeleteAlarm`,
+    `handleUnlockAndPlayActiveAudio`, `handleChangeAnswer`, `handleSubmitAnswer`,
+    `handleRetryAfterTimeout`, `handleCloseActiveSession`, `handleConfirmOverride`,
+    `handleUpdateSettings`, `handleResetStats`, `handleClearAlarms`, `handleNavigate`)
+    - Purpose: Owns top-level state, scheduling loops, and connects logic
+      modules to the UI screens.
+
+43. Navigation, AudioSetupModal, Dashboard, AlarmCard, AlarmForm, ActiveAlarm,
+    QuestionDisplay, Statistics, Settings
+    - Purpose: Purely modular React UI components rendering each screen and
+      forwarding user actions via callback props.
+
+================================================================================
+SECTION 4: REACT CONCEPTS USED (WITH ACTUAL EXAMPLES)
+================================================================================
+
+1. Components: Every screen and sub-widget (`Dashboard`, `AlarmCard`,
+   `QuestionDisplay`, etc.) is an independent functional component returning JSX.
+2. JSX: Declarative HTML-like markup inside JS (`className`, `{expression}`).
+3. Props: Read-only inputs passed parent-to-child. E.g., `App.jsx` passes
+   `activeSession`, `now`, `onSubmitAnswer` to `<ActiveAlarm />`.
+4. State (`useState`): Reactive memory triggering re-renders. `App.jsx` uses
+   lazy initializers (`useState(() => loadAlarms())`) so `localStorage` is read
+   only once on mount rather than on every 500ms clock tick.
+5. `useEffect`: Synchronizes React with external systems:
+   - 500ms scheduler/clock interval + 5s heartbeat + `visibilitychange`/`focus`
+     listeners in `App.jsx`.
+   - Auto-focusing the answer input on new text questions in `QuestionDisplay.jsx`.
+   - Capturing/blocking `Escape` key in `ActiveAlarm.jsx`.
+6. Dependency arrays in `useEffect`:
+   - `[]` or `[checkMissedOnResume]` runs once on mount.
+   - `[question?.id, question?.format, question?.category]` in
+     `QuestionDisplay.jsx` re-runs focus/keypad setup only when the question
+     changes.
+7. Cleanup functions:
+   - `return () => { window.clearInterval(tickInterval); ... removeEventListener(...) }`
+     in `App.jsx` prevents memory leaks and duplicate timers.
+8. `useRef`:
+   - Mutable state mirrors (`alarmsRef`, `settingsRef`, `statsRef`,
+     `activeSessionRef`) in `App.jsx` let long-lived interval callbacks read the
+     latest values without tearing down and recreating intervals every 500ms.
+   - DOM ref (`inputRef`) in `QuestionDisplay.jsx` focuses the input and checks
+     `document.activeElement === inputRef.current`.
+9. `useMemo` & `useCallback`:
+   - `useMemo` in `App.jsx` avoids recomputing `getNextScheduledAlarm` and
+     `getSortedAlarmsWithSchedule` on unrelated renders, and `useMemo` in
+     `AlarmForm.jsx` computes live `nextPreviewDate`.
+   - `useCallback` stabilizes functions passed into `useEffect` dependencies.
+10. Conditional Rendering:
+    - `{currentView === 'dashboard' && <Dashboard ... />}`
+    - `{activeSession && <ActiveAlarm ... />}`
+    - `{phase === 'ringing' && ...}`, `{phase === 'timeout' && ...}`,
+      `{phase === 'success' && ...}` in `ActiveAlarm.jsx`.
+11. List Rendering:
+    - `alarmsWithSchedule.map(({ alarm, nextDate, remainingMs }) => <AlarmCard key={alarm.id} ... />)`
+      using stable `alarm.id` keys (not array indices) so React preserves toggle
+      and animation state cleanly on edits/deletes.
+12. State Lifting:
+    - `alarms`, `settings`, `stats`, and `activeSession` live in `App.jsx`
+      because multiple views (`Dashboard`, `AlarmForm`, `Statistics`, `Settings`,
+      `ActiveAlarm`) read and mutate them.
+13. Controlled Components:
+    - In `AlarmForm.jsx`, `QuestionDisplay.jsx`, and `ActiveAlarm.jsx` (override
+      input), `<input>` and `<select>` values come directly from React state and
+      update via `onChange`, making validation and keypad input seamless.
+
+================================================================================
+SECTION 5: JAVASCRIPT CONCEPTS USED (WITH CODE SNIPPETS)
+================================================================================
+
+1. `const` and `let`:
+   - `const` for immutable bindings (`const digital = formatDigitalTime(now);`),
+     `let` for counters/accumulators (`let soonest = null;` in `alarmManager.js`).
+2. Functions & Arrow Functions:
+   - Named exported functions (`export function findDueAlarm(...)`) for clear
+     stack traces; concise arrow callbacks inside `.map()`, `.filter()`, and
+     event handlers (`onClick={() => onToggle(alarm.id)}`).
+3. Arrays & Objects + `map`, `filter`, `find`, `reduce`:
+   - `filter` in `deleteAlarmById`: `alarms.filter((alarm) => alarm.id !== alarmId)`
+   - `map` in `updateAlarm`: updates matching alarm immutably.
+   - `find` in `AlarmCard.jsx`: `ALARM_TONES.find((t) => t.id === alarm.tone)`
+   - `reduce` in `questionGenerator.js`: `[...word].reduce((acc, ch) => acc + (ch.charCodeAt(0) - 64), 0)`
+4. Destructuring & Spread Operator:
+   - `const { nextState, shouldGenerateNewQuestion } = processIncorrectAttempt(...)`
+   - `setFormData((prev) => ({ ...prev, label: e.target.value }))` (preserves
+     immutability so React detects state changes).
+5. Template Literals:
+   - ``return `${alarmId}_${year}-${month}-${day}_${hour}:${minute}`;``
+6. Promises & `async`/`await`:
+   - `unlockAudio()`, `startAlarmSound()`, `previewTone()`, and
+     `requestNotificationPermission()` return Promises awaited cleanly in `App.jsx`
+     and `AlarmForm.jsx`.
+7. ES Modules (`import` / `export`):
+   - Clean separation across `utils/`, `logic/`, and `components/`.
+8. `setInterval` & `setTimeout`:
+   - `setInterval` drives the 500ms clock/scheduler check and Web Audio tone
+     loop; `setTimeout` stops 1.4s tone previews.
+9. `Date` Objects & Timestamps:
+   - `new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + dayOffset, ...)`
+     and `Date.now()` comparisons.
+10. `try/catch` + `JSON.stringify`/`JSON.parse`:
+    - Used in `src/utils/storage.js` to guard against corrupt JSON or blocked
+      `localStorage` (e.g., strict private browsing quotas).
+11. Event Listeners:
+    - `document.addEventListener('visibilitychange', handleVisibilityOrFocus)` in
+      `App.jsx` and `window.addEventListener('keydown', handleKeyDown, true)` in
+      `ActiveAlarm.jsx`.
+
+================================================================================
+SECTION 6: INTERNAL WORKING OF THE ALARM SYSTEM
+================================================================================
+
+Step-by-Step Execution Flow:
+1. User opens WakeUp! -> `AudioSetupModal` asks for a click to call `unlockAudio()`.
+2. User creates an alarm in `AlarmForm.jsx`.
+3. `validateAlarmInput()` checks time, label, custom days, volume, and duration.
+4. `createAlarm()` assigns a UUID and saves to `localStorage` (`wakeup_alarms`);
+   `incrementScheduledStat()` updates `wakeup_stats`.
+5. `getNextScheduledAlarm()` calls `calculateNextOccurrence()` to display the
+   next ring time and live countdown on `Dashboard.jsx`.
+6. Every 500ms, `evaluateTick()` in `App.jsx` reads `new Date()` and calls
+   `findDueAlarm(alarms, currentNow, triggeredMap)`.
+7. When `now` falls in `[scheduledMs, scheduledMs + 60000)` and `occurrenceKey`
+   is unused, `triggerAlarmSession()` runs.
+8. `markOccurrenceTriggered(occurrenceKey)` saves the local-minute key to
+   prevent duplicate firing; if `repeatType === 'once'`, the alarm disables.
+9. `createAdaptiveState()` sets initial difficulty from the alarm's configured
+   starting tier, and `generateQuestion()` builds a fresh puzzle.
+10. `activeSession` is stored in state and `wakeup_active_alarm`, mounting
+    `<ActiveAlarm />` full-screen.
+11. `startAlarmSound(alarm.tone, alarm.volume)` starts Web Audio playback;
+    `sendSupplementaryNotification()` optionally pops a reminder.
+12. User submits an answer -> `validateAnswer()` checks input.
+    - Wrong: `processIncorrectAttempt()` increments counters, updates difficulty/
+      format per rules, optionally generates a new question, keeps alarm ringing.
+    - Timeout (`now - triggeredAt >= maxDuration * 1000`): `stopAlarmSound()`,
+      `recordTimedOutWakeup()`, resets streak, shows Timeout warning + Try Again.
+    - Correct: `stopAlarmSound()` stops audio immediately, `processCorrectAttempt()`
+      resets error streak, `recordSuccessfulWakeup()` increments streak and logs
+      solve time, and `ActiveAlarm` shows `"MISSION ACCOMPLISHED! 🚀"`.
+
+Flowchart (Mermaid):
+```mermaid
+flowchart TD
+    A[User Creates Alarm] --> B[validateAlarmInput & saveAlarms]
+    B --> C[500ms Scheduler Tick + visibilitychange]
+    C --> D{findDueAlarm & Not Triggered?}
+    D -- No --> C
+    D -- Yes --> E[markOccurrenceTriggered]
+    E --> F[createAdaptiveState + generateQuestion]
+    F --> G[Mount Full-Screen ActiveAlarm + startAlarmSound]
+    G --> H{Elapsed >= maxDuration?}
+    H -- Yes --> I[stopAlarmSound + recordTimedOutWakeup]
+    I --> J[Timeout Screen: Try Again / Exit]
+    H -- No --> K[User Submits Answer]
+    K --> L{validateAnswer.isCorrect?}
+    L -- No --> M[processIncorrectAttempt -> Retry or New/Harder Question]
+    M --> G
+    L -- Yes --> N[stopAlarmSound + recordSuccessfulWakeup]
+    N --> O[MISSION ACCOMPLISHED Screen]
+```
+
+================================================================================
+SECTION 7: QUESTION GENERATION AND ADAPTIVE DIFFICULTY
+================================================================================
+
+- Randomization & Unambiguity:
+  * Math division generates `divisor` and `quotient` first, then `dividend = divisor * quotient`,
+    making non-integer remainders mathematically impossible.
+  * Math percentages pair percentages (`15, 25, 35, 40, 45, 60, 65, 75, 85`)
+    with compatible base multiples (`4, 10, 20`) so `(pct * base) / 100` is
+    always an integer.
+  * Math fractions pick denominators that cleanly divide the chosen base.
+  * English questions use curated unambiguous pairs with `acceptedAnswers` lists
+    for typed answers (e.g., `['scarce', 'sparse', 'scant']` for antonym of
+    "Abundant") and Fisher-Yates shuffled MCQs covering confusables, analogies,
+    grammar traps, and spelling.
+  * Logic questions verify mathematical patterns (recursive `×2+k`, prime-step
+    differences, square-step diffs, interleaved dual sequences, clock-hand
+    angles, reverse/weighted ciphers, age algebra, and truth-teller deductions)
+    and never use vague subjective riddles.
+- Answer Validation (`validateAnswer`):
+  * Rejects empty/whitespace-only inputs (`isEmpty: true`).
+  * Normalizes case and collapses multiple spaces.
+  * Checks both string inclusion in `acceptedAnswers` and numeric equality
+    (`Number("042") === Number("42")`).
+- Adaptive Difficulty (`adaptiveDifficulty.js`):
+  * Starts at the alarm's configured `initialDifficulty` (default `'easy'`).
+  * Miss 1: stay at same tier, retry same question.
+  * Miss 2: stay at same tier, load a fresh question (`avoidPrompt` prevents repeat).
+  * Miss 3: promote `easy -> medium` or `medium -> hard` (or toggle
+    `preferAlternateFormat` at `hard`), load fresh question.
+  * Miss 4+: alternate format (`text` <-> `mcq`), and at 5+ misses ease `hard -> medium`
+    so the user is challenged without getting permanently trapped.
+  * Correct answer: resets `consecutiveWrong` to `0`.
+
+================================================================================
+SECTION 8: BROWSER APIs AND STORAGE
+================================================================================
+
+1. LocalStorage:
+   - Synchronous string storage (~5MB per origin) accessed via `storage.js`.
+   - Survives refreshes and browser restarts unless cleared by user/incognito.
+2. Web Audio API:
+   - Synthesizes sound offline without MP3 assets.
+   - Autoplay Gate: `AudioContext` starts `'suspended'` until a user click
+     triggers `unlockAudio()`. That is why `AudioSetupModal` asks for an
+     initial interaction, and why `ActiveAlarm` displays a `"Tap to Play Sound"`
+     button if the browser blocks audio after a mid-alarm refresh.
+3. Web Notifications API:
+   - Requires explicit user permission (`Notification.requestPermission()`).
+   - Treated strictly as a supplementary reminder because notifications alone
+     cannot wake a sleeping OS or ring reliably if the tab is closed.
+4. Background Tab Timer Throttling & Browser Closure:
+   - Browsers throttle `setInterval` in inactive tabs (sometimes to 1/min or
+     suspended completely). WakeUp! uses wall-clock timestamps (`Date.now()`)
+     instead of counting interval ticks, plus `visibilitychange`/`focus` listeners
+     and a 5s heartbeat (`wakeup_last_heartbeat`) to catch missed alarms when
+     returning.
+   - Browsers CANNOT run webpage JS when closed or when the computer sleeps;
+     WakeUp! states this limitation transparently in `AudioSetupModal` and `README.md`.
+
+================================================================================
+SECTION 9: INTERVIEW QUESTIONS AND ANSWERS (55 QUESTIONS)
+================================================================================
+
+--- A. BASIC QUESTIONS ---
+Q1. What problem does WakeUp! solve?
+A: Traditional alarms let half-asleep users tap snooze or dismiss from muscle
+memory. WakeUp! gates alarm dismissal behind a dynamically generated cognitive
+puzzle so the user must engage their brain before turning off the alarm.
+
+Q2. Why did you choose React instead of plain HTML/CSS/JS?
+A: WakeUp! synchronizes a live 500ms clock, sortable alarm cards, controlled form
+inputs, a full-screen modal challenge, and stats charts. React's declarative UI
+and state hooks prevent manual DOM bugs as data changes across screens.
+
+Q3. What is the difference between React and JavaScript?
+A: JavaScript is the underlying programming language (loops, Date, Math, Web
+Audio, LocalStorage). React is a JavaScript UI library that renders components
+and efficiently updates the DOM when state changes.
+
+Q4. Why did you use Vite?
+A: Vite compiles JSX and Tailwind CSS v4 with near-instant Hot Module
+Replacement in dev and outputs an optimized, tree-shaken bundle in `dist/` for
+production.
+
+Q5. Why did you use Tailwind CSS?
+A: Tailwind's utility classes allow rapid, consistent styling of our dark navy
+(`#090d16`, `#111827`) and violet/blue design system directly in JSX without
+maintaining sprawling CSS files.
+
+Q6. What is Lucide React and why use it?
+A: It provides lightweight SVG icons as React components (`<AlarmClock />`) that
+are tree-shaken by Vite so only used icons ship in the bundle.
+
+Q7. Why did you store data in LocalStorage instead of a database?
+A: The project requirement specifies local, offline-first operation without paid
+APIs or backend servers. LocalStorage provides instant client-side persistence
+across page refreshes with zero setup.
+
+--- B. JAVASCRIPT QUESTIONS ---
+Q8. Why did you wrap `localStorage` calls in `try/catch` inside `src/utils/storage.js`?
+A: `JSON.parse` throws a `SyntaxError` if stored data is manually corrupted, and
+`localStorage.setItem` can throw `QuotaExceededError` or `SecurityError` in
+restricted environments. `try/catch` returns safe fallbacks instead of crashing.
+Snippet:
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw === null ? fallbackValue : JSON.parse(raw);
+  } catch { return fallbackValue; }
+
+Q9. How does `calculateNextOccurrence` handle alarms that cross midnight?
+A: It creates `new Date(year, month, date + dayOffset, hour24, minute, 0, 0)`
+for `dayOffset = 0..7`. If today's time is already `<= referenceDate` (e.g., it
+is 23:50 and the alarm is 06:15), `dayOffset = 0` is skipped and `dayOffset = 1`
+produces tomorrow at 06:15, automatically rolling across month/year boundaries.
+
+Q10. Why do you subtract timestamps (`Date.now() - triggeredAt`) instead of
+incrementing a `secondsLeft--` counter in `setInterval`?
+A: `setInterval` is not guaranteed to fire every 1000ms—especially when a tab is
+backgrounded or CPU is busy. Computing `remaining = maxDuration - (now - triggeredAt)`
+from wall-clock timestamps guarantees exact remaining time even after tab sleep
+or page refresh.
+
+Q11. How do you guarantee math division questions always have exact integer answers?
+A: Instead of picking `a` and `b` randomly and dividing `a / b`,
+`generateMathQuestion` generates `divisor` and `quotient` first, computes
+`dividend = divisor * quotient`, and asks `dividend ÷ divisor = ?` with answer
+`quotient`.
+
+Q12. How do you guarantee percentage questions stay solvable mentally with integer answers?
+A: We pair clean percentages (`10, 15, 20, 25, 30, 35...`) with base step
+multipliers (`4, 10, 20`) so `(pct * base) % 100 === 0` always holds.
+
+Q13. How does `shuffleArray` avoid bias when randomizing MCQ options?
+A: It uses the Fisher-Yates shuffle, swapping elements from `i = length - 1`
+down to `1` with a random index `0 <= j <= i` on a shallow copy (`[...items]`).
+
+Q14. Why do `createAlarm`, `updateAlarm`, and `deleteAlarmById` return new arrays
+instead of mutating the existing `alarms` array with `.push()` or `.splice()`?
+A: React compares state references using `Object.is`. Mutating an array in place
+keeps the same reference, so React may skip re-rendering. `.map()`, `.filter()`,
+and `[...alarms, newAlarm]` return fresh references.
+
+Q15. How does `validateAnswer` handle extra spaces, capitalization, or `"042"`?
+A: `normalizeAnswer` runs `.trim().replace(/\s+/g, ' ').toLowerCase()`. Then
+`validateAnswer` checks string inclusion in `acceptedAnswers` AND checks
+`Number(normalizedInput) === Number(normalizedAnswer)` for numeric equivalence.
+
+Q16. What does `[...word].reduce(...)` do in `generateLogicQuestion`?
+A: It spreads a string like `"CAT"` into `['C', 'A', 'T']` and sums
+`ch.charCodeAt(0) - 64` (since `'A'` is ASCII 65 -> `65 - 64 = 1`) to compute
+the exact letter-value puzzle answer dynamically.
+
+--- C. REACT QUESTIONS ---
+Q17. Why did you use lazy initialization (`useState(() => loadAlarms())`) in `App.jsx`?
+A: Passing a function to `useState` executes `loadAlarms()` only on the initial
+mount. Calling `useState(loadAlarms())` directly would parse `localStorage` on
+every single re-render (every 500ms!).
+
+Q18. Why did you use `useEffect` in `App.jsx`?
+A: To run side effects outside React's pure render cycle: starting the 500ms
+scheduler interval, 5s heartbeat interval, `visibilitychange`/`focus` listeners,
+and syncing `activeSession` to `localStorage`.
+
+Q19. What is the purpose of `useRef` in `App.jsx` (`alarmsRef`, `activeSessionRef`)?
+A: Intervals and event listeners capture state from the render in which they
+were created (stale closure problem). Updating `alarmsRef.current = alarms` lets
+a single long-lived interval always read the latest alarms without recreating
+the interval every 500ms.
+
+Q20. What is the second use of `useRef` in `QuestionDisplay.jsx`?
+A: `inputRef` attaches directly to the answer `<input>` DOM node so we can call
+`inputRef.current.focus()` on new questions and verify
+`document.activeElement === inputRef.current` before `Enter` submits the form.
+
+Q21. Why does `App.jsx` return a cleanup function from its scheduler `useEffect`?
+A: Calling `clearInterval` and `removeEventListener` in the cleanup prevents
+memory leaks and stops duplicate intervals from piling up during React
+StrictMode double-mounts in development.
+
+Q22. Explain "lifting state up" in WakeUp!.
+A: Alarm data is needed by `Dashboard`, `AlarmForm`, `Statistics`, and
+`App.jsx`'s scheduler. Rather than duplicating alarm arrays in child components,
+`alarms` lives in `App.jsx` and children receive data + callback props
+(`onToggleAlarm`, `onSave`).
+
+Q23. What is a controlled component? Give an example from WakeUp!.
+A: In `AlarmForm.jsx`, `<input value={formData.label} onChange={...} />` has
+its value driven entirely by React state rather than internal DOM state,
+enabling instant validation and quick-label preset buttons.
+
+Q24. Why do we use `key={alarm.id}` instead of `key={index}` when rendering `AlarmCard`?
+A: Alarms are sorted dynamically by next occurrence (`getSortedAlarmsWithSchedule`)
+and can be toggled or deleted. Using `alarm.id` lets React track each specific
+alarm across reorders without mixing up component state.
+
+Q25. How do `useMemo` and `useCallback` help performance in `App.jsx`?
+A: `useMemo` caches `nextAlarmInfo`, `alarmsWithSchedule`, and `activeAlarmsCount`
+between renders when `alarms` and `now` haven't changed; `useCallback` keeps
+handler references stable so `useEffect` dependencies don't re-trigger unnecessarily.
+
+--- D. BROWSER API QUESTIONS ---
+Q26. How does the Web Audio API generate alarm sounds without MP3 files?
+A: `audioManager.js` creates an `AudioContext`, connects `OscillatorNode`s
+(sine, square, triangle, sawtooth) through per-note envelope `GainNode`s into a
+`masterGain` node routed to `ctx.destination` (speakers).
+
+Q27. Why do modern browsers block audio on page load, and how does WakeUp! handle it?
+A: Browsers enforce autoplay policies to stop unsolicited noisy tabs, keeping
+`AudioContext.state === 'suspended'` until a user gesture occurs. `AudioSetupModal`
+prompts a click to call `unlockAudio()`, and `ActiveAlarm` provides a `"Tap to
+Play Sound"` fallback if reloaded mid-ring.
+
+Q28. What happens inside `unlockAudio()`?
+A: It creates/resumes `AudioContext` and plays an inaudible 1-sample buffer
+(`ctx.createBuffer(1, 1, 22050)`), transitioning the context to `'running'`.
+
+Q29. How do Web Notifications work in WakeUp!, and why aren't they enough alone?
+A: `requestNotificationPermission()` asks the user; `sendSupplementaryNotification()`
+creates a `new Notification(...)` when granted. They are supplementary because
+browsers cannot wake a closed tab or powered-off OS via webpage `Notification`
+objects.
+
+Q30. Why do you listen to `document.visibilitychange` and `window.focus`?
+A: When a user switches back from another tab or wakes the screen, `visibilitychange`
+fires immediately, triggering `checkMissedOnResume()` and `evaluateTick()` right
+away instead of waiting for a throttled timer.
+
+--- E. PROJECT ARCHITECTURE QUESTIONS ---
+Q31. Explain the folder structure of `src/`.
+A: `utils/` holds infrastructure (`storage`, `timeUtils`, `audioManager`) with
+zero React code; `logic/` holds pure business rules (`alarmManager`,
+`questionGenerator`, `adaptiveDifficulty`, `scheduler`, `statisticsManager`,
+`settingsManager`); `components/` holds UI screens; `App.jsx` wires them together.
+
+Q32. Why keep `questionGenerator.js` and `adaptiveDifficulty.js` separate from React components?
+A: Separation of concerns makes domain logic easy to unit test directly in Node
+without rendering React DOM trees, and keeps UI components focused on layout and
+interaction.
+
+Q33. Why aren't `AlarmForm` or `Dashboard` importing `localStorage` directly?
+A: All storage goes through `src/utils/storage.js` and `src/logic/*Manager.js`.
+If we later swap LocalStorage for a REST API or IndexedDB, UI components won't
+need to change.
+
+Q34. Why did you manage screen navigation with `currentView` state instead of React Router?
+A: WakeUp! has 4 main screens plus a modal Active Alarm overlay that explicitly
+forbids URL navigation while ringing (`if (activeSession) return;`). Simple state
+routing also prevents users from typing `/dashboard` in the URL bar to escape a
+ringing alarm.
+
+--- F. PROBLEM-SOLVING & DEBUGGING QUESTIONS ---
+Q35. How do you prevent duplicate alarm triggers during the same minute?
+A: `findDueAlarm()` computes `occurrenceKey = getOccurrenceKey(alarm.id, scheduledMs)`
+(format: `alarmId_YYYY-MM-DD_HH:MM`). When triggered, `markOccurrenceTriggered()`
+persists that key in `wakeup_triggered_occurrences`. Subsequent 500ms ticks see
+the key exists and skip firing.
+
+Q36. Why do you prune `wakeup_triggered_occurrences` older than 48 hours?
+A: Without pruning, the triggered-occurrences dictionary would grow forever in
+LocalStorage. Keeping the last 48 hours safely covers today and yesterday while
+bounding storage size.
+
+Q37. How did you prevent `Escape` key or backdrop clicks from closing `ActiveAlarm`?
+A: `ActiveAlarm.jsx` attaches a capture-phase `keydown` listener on `window`
+that calls `e.preventDefault()` and `e.stopPropagation()` when `e.key === 'Escape'`,
+and the overlay has no backdrop close handler.
+
+Q38. Why does `QuestionDisplay` check `document.activeElement === inputRef.current`
+before submitting on `Enter`?
+A: To ensure `Enter` only submits when the user intentionally typed into the
+answer box, preventing accidental submissions while another button has focus.
+
+Q39. How did you avoid division-by-zero bugs in `Statistics.jsx`?
+A: `getDerivedStats()` explicitly checks `stats.totalCompletedChallenges > 0`
+and `totalAttemptsRecorded > 0` before dividing, returning `0` on fresh installs.
+
+Q40. What bug could happen if `ActiveAlarm` didn't stop audio on unmount or timeout?
+A: The oscillator `setInterval` would keep playing in the background even after
+the overlay closed or timed out. We prevent this by calling `stopAlarmSound()` on
+correct answer, timeout, override, and in `App.jsx`'s unmount cleanup.
+
+Q41. Why did you add `.js` extensions to imports inside `src/logic/*.js`?
+A: Vite resolves extensionless imports, but native Node.js ES Modules require
+explicit `.js` extensions. Including `.js` allows our logic modules to be tested
+directly with `node` as well as bundled by Vite.
+
+--- G. ADVANCED TECHNICAL QUESTIONS ---
+Q42. How does the adaptive difficulty algorithm balance challenge and solvability?
+A: It uses a state machine in `adaptiveDifficulty.js`: 1st miss retries same
+question; 2nd miss swaps to a fresh question at the same level; 3rd miss steps
+up difficulty (`easy->medium->hard`) or toggles format (`text<->mcq`); 4th+
+alternates format and after 5+ misses eases `hard->medium` so a groggy user is
+forced to focus without getting stuck on an impossible problem.
+
+Q43. How do you ensure `AudioContext` doesn't leak memory over a 3-minute alarm?
+A: Each call to `playToneBurst()` tracks created oscillators and gain nodes in
+`activeNodes`, removes them in `osc.onended` after each 0.1–0.9s note finishes,
+and `stopAlarmSound()` stops/disconnects any remaining nodes when silenced.
+
+Q44. How does WakeUp! distinguish between scheduled, triggered, timed-out,
+missed, and dismissed states?
+A: Scheduled alarms live in `wakeup_alarms` with `calculateNextOccurrence()`;
+triggered sessions live in `wakeup_active_alarm` (`phase: 'ringing'`); expired
+sessions transition to `phase: 'timeout'` (`recordTimedOutWakeup`); missed past
+alarms detected via heartbeat log `recordMissedAlarm`; only correct answers log
+`recordSuccessfulWakeup` and increment streaks.
+
+Q45. How do you guard Emergency Override against accidental morning taps?
+A: First it must be enabled in Settings. Second, on `ActiveAlarm`, it sits as a
+subtle link at the bottom that opens a separate confirmation modal requiring the
+user to manually type the word `OVERRIDE` before the force-stop button activates.
+
+Q46. Why store `triggeredAt` as an epoch timestamp (`Date.now()`) inside `activeSession`?
+A: Saving `triggeredAt` in `localStorage` lets the countdown resume seamlessly
+across page reloads (`now - triggeredAt`), and lets startup logic detect if the
+alarm already timed out while the page was refreshing.
+
+Q47. What happens if two alarms are scheduled for the exact same minute?
+A: `findDueAlarm` iterates `alarms` and triggers the first un-triggered alarm
+(`activeSession` blocks a second simultaneous modal). Note: improving this to
+queue simultaneous alarms is a great future enhancement to mention!
+
+Q48. How does `generateQuestion` avoid showing the exact same prompt twice in a row?
+A: It accepts `avoidPrompt` and loops up to 5 generation attempts until
+`question.prompt !== avoidPrompt`.
+
+Q49. Why is `recordSuccessfulWakeup` the ONLY function that increments `currentStreak`?
+A: Core rule: timing out, missing an alarm, or using Emergency Override must not
+reward the user with a wake-up streak; all three explicitly set `currentStreak: 0`.
+
+Q50. How would you scale WakeUp! from LocalStorage to a full-stack app?
+A: Keep `src/logic/*` unchanged, replace `src/utils/storage.js` calls with an
+async API service layer (REST/GraphQL + PostgreSQL), add JWT auth, and wrap
+React state updates with optimistic UI + error handling.
+
+Q51. How does `calculateNextOccurrence` handle `once` vs `everyday` alarms?
+A: Both match every weekday in `doesAlarmMatchDay`, so `calculateNextOccurrence`
+picks the next future occurrence (today or tomorrow). Once triggered, `App.jsx`
+automatically flips `repeatType === 'once'` alarms to `enabled: false`.
+
+Q52. Why does `statisticsManager.js` cap `history` at `MAX_HISTORY_ITEMS = 30`?
+A: Bounding the history array keeps LocalStorage writes fast and compact while
+still retaining enough data for recent activity logs and solve-time charts.
+
+================================================================================
+SECTION 10: PROJECT-BASED SCENARIO QUESTIONS
+================================================================================
+
+1. What happens if two alarms are scheduled at the same time?
+   - Currently, `findDueAlarm` returns the first matching un-triggered alarm,
+     and `triggerAlarmSession` checks `if (activeSessionRef.current) return;` so
+     the active challenge isn't overwritten mid-question. Once the first is
+     solved (within the same 60s window), the second could still trigger if still
+     within `TRIGGER_WINDOW_MS`. Improvement: maintain a trigger queue so back-to-back
+     alarms are handled cleanly even after 60s.
+
+2. What happens if the user changes their system clock?
+   - Because scheduling and countdowns read `new Date()` and `Date.now()`, jumping
+     the clock forward past an alarm's 60s window causes `findMissedAlarms` (via
+     the 5s heartbeat) to mark it missed; jumping forward mid-ringing past
+     `maxDuration` triggers timeout. Improvement: measure active ringing elapsed
+     time with `performance.now()` during a live session while keeping `Date.now()`
+     for wall-clock schedules.
+
+3. What happens if the browser is refreshed while an alarm is ringing?
+   - `activeSession` is persisted in `localStorage` under `wakeup_active_alarm`.
+     On reload, `App.jsx` restores `ActiveAlarm` immediately (skipping
+     `AudioSetupModal`), checks if `maxDuration` expired during refresh (if so,
+     transitions to `'timeout'`), and attempts to resume audio—showing a `"Tap to
+     Play Sound"` button if the browser's fresh-page autoplay policy blocks audio.
+
+4. What happens if audio permission is denied or blocked by autoplay?
+   - `startAlarmSound()` catches suspended/error states and returns `{ ok: false, error }`.
+     `ActiveAlarm` still renders full-screen visually, displays `audioError`, and
+     surfaces a prominent `"Tap to Play Sound"` button so one tap resumes audio.
+
+5. What happens if LocalStorage is cleared?
+   - `loadFromStorage` catches missing keys and falls back to `[]` for alarms,
+     `DEFAULT_SETTINGS`, and `DEFAULT_STATS` without throwing runtime errors.
+
+6. How do you prevent a question from having multiple valid answers?
+   - Math enforces integer-exact constructions; MCQ options use `Set` deduplication
+     and a single correct option; English typed answers either have unique
+     spellings (`occur`) or explicitly list valid synonyms/antonyms in
+     `acceptedAnswers` (`['selfish', 'stingy', 'mean', 'greedy']`).
+
+7. How would you implement user accounts?
+   - Add a `Login / Register` view and AuthContext storing a session token, then
+     scope alarms/settings/stats to the authenticated `userId` on a backend.
+
+8. How would you migrate from LocalStorage to a backend database?
+   - Design tables (`users`, `alarms`, `alarm_events`, `user_settings`), expose
+     Express/FastAPI endpoints, and replace `loadAlarms`/`saveAlarms` etc. with
+     `fetch()` calls while keeping `questionGenerator.js`, `adaptiveDifficulty.js`,
+     and `timeUtils.js` 100% intact.
+
+9. How would you implement a mobile application?
+   - Wrap the React codebase with Capacitor (or port components to React Native)
+     and use native OS local notifications / background alarm services (`AlarmManager`
+     on Android, `UNUserNotificationCenter` / CallKit on iOS) so alarms ring
+     even when the app is killed.
+
+10. How would you make the alarm more reliable on the web?
+    - Add a PWA manifest + Service Worker for offline caching, Request Wake Lock
+      API (`navigator.wakeLock.request('screen')`) while armed overnight to prevent
+      device sleep, and optionally sync alarms to a server for Web Push reminders.
+
+================================================================================
+SECTION 11: EXPLAINING THE PROJECT IN AN INTERVIEW
+================================================================================
+
+1. 30-Second Introduction:
+   "I built WakeUp!, a web alarm clock in React, Tailwind CSS, and Web Audio API
+   designed to stop oversleeping. Instead of a snooze or dismiss button, it locks
+   the screen with a dynamically generated Math, English, or Logic challenge
+   that adapts if you answer wrong, and only stops ringing once you solve it."
+
+2. 1-Minute Explanation:
+   "Conventional alarms fail because half-asleep users turn them off out of habit.
+   WakeUp! solves that by requiring cognitive effort before dismissal. Users can
+   schedule multiple recurring alarms persisted in LocalStorage, pick synthesized
+   Web Audio tones, and choose question categories and max ringing durations.
+   When an alarm fires, a full-screen overlay blocks navigation and Escape
+   dismissal, starts looping audio, and generates a puzzle locally with zero
+   external APIs. Answering wrong triggers an adaptive difficulty state machine,
+   while answering right stops the audio immediately and updates wake-up streaks
+   and solve-time statistics."
+
+3. 2-Minute Technical Walkthrough:
+   "Architecturally, I separated pure domain logic from React UI components.
+   Under `src/utils/`, `storage.js` wraps LocalStorage safely, `timeUtils.js`
+   handles date formatting and midnight-crossing occurrence math, and
+   `audioManager.js` synthesizes 5 looping alarm tones using Web Audio API
+   oscillators and gain envelopes. Under `src/logic/`, `questionGenerator.js`
+   builds unambiguous puzzles across Math, English, and Logic,
+   `adaptiveDifficulty.js` manages consecutive-miss state transitions, and
+   `scheduler.js` handles 60-second trigger windows, local-minute occurrence
+   keys to stop duplicate firing, and heartbeat-based missed-alarm recovery.
+   In `App.jsx`, a 500ms interval checks `new Date()` against scheduled
+   timestamps—using `useRef` mirrors so intervals never read stale state—and
+   listens to `visibilitychange` so background tab throttling recovers cleanly."
+
+4. Technical Challenges & How They Were Addressed:
+   - Challenge 1: Browser autoplay blocking alarm sound.
+     Solution: Initial `AudioSetupModal` gesture unlock + in-alarm unmute fallback.
+   - Challenge 2: `setInterval` throttling in background tabs & mid-ring reloads.
+     Solution: Wall-clock timestamp comparisons (`Date.now()`), `visibilitychange`
+     listeners, 5s heartbeat for missed-alarm detection, and persisting
+     `activeSession` in LocalStorage.
+   - Challenge 3: Preventing duplicate triggers or ambiguous puzzles.
+     Solution: Local-minute `occurrenceKey` deduplication + bottom-up integer
+     math generation (`dividend = divisor * quotient`).
+
+5. Limitations & Future Improvements:
+   - Honest web limitation: JavaScript cannot ring when the browser is closed or
+     OS sleeps, nor block OS shortcuts like `Alt+F4`.
+   - Future improvements: Screen Wake Lock API, PWA offline support, and mobile
+     packaging with Capacitor/React Native for native OS alarm reliability.
+
+================================================================================
+SECTION 12: IMPORTANT CODE SNIPPETS (ANNOTATED)
+================================================================================
+
+1. Alarm Scheduling & Midnight Crossing (`src/utils/timeUtils.js`):
+   for (let dayOffset = 0; dayOffset <= 7; dayOffset += 1) {
+     const candidate = new Date(
+       referenceDate.getFullYear(),
+       referenceDate.getMonth(),
+       referenceDate.getDate() + dayOffset,
+       alarm.hour24, alarm.minute, 0, 0
+     );
+     if (candidate.getTime() <= referenceDate.getTime()) continue;
+     if (doesAlarmMatchDay(alarm, candidate.getDay())) return candidate;
+   }
+   - Why each line matters: Removing `<= referenceDate.getTime()` would
+     immediately return a past time from earlier today; stopping at `dayOffset < 7`
+     instead of `<= 7` could miss a weekly alarm set for the exact same weekday
+     next week if today's time already passed!
+
+2. Duplicate-Trigger Guard (`src/logic/scheduler.js`):
+   const elapsedSinceScheduled = nowMs - scheduledMs;
+   if (elapsedSinceScheduled >= 0 && elapsedSinceScheduled < TRIGGER_WINDOW_MS) {
+     const occurrenceKey = getOccurrenceKey(alarm.id, scheduledMs);
+     if (!triggeredMap[occurrenceKey]) {
+       return { alarm, occurrenceKey, scheduledMs };
+     }
+   }
+   - Why each line matters: Without `triggeredMap[occurrenceKey]`, the 500ms tick
+     would re-trigger the alarm 120 times during that single minute; without
+     `TRIGGER_WINDOW_MS`, a tick at `:00.500` after a minor lag would miss `:00.000`.
+
+3. Exact Integer Division (`src/logic/questionGenerator.js`):
+   const divisor = randomInt(3, 12);
+   const quotient = randomInt(3, 12);
+   const dividend = divisor * quotient;
+   prompt = `${dividend} ÷ ${divisor} = ?`;
+   answerNum = quotient;
+   - If modified to pick `dividend` and `divisor` independently, questions like
+     `47 ÷ 6` would produce repeating decimals (`7.8333...`) impossible to solve
+     cleanly in a morning alarm.
+
+4. Adaptive Difficulty Transition (`src/logic/adaptiveDifficulty.js`):
+   if (nextConsecutive === 3) {
+     if (state.currentDifficulty === 'easy') nextDifficulty = 'medium';
+     else if (state.currentDifficulty === 'medium') nextDifficulty = 'hard';
+     else nextAlternate = !state.preferAlternateFormat;
+   }
+   - Removing `preferAlternateFormat` toggling at `hard` would leave users stuck
+     on the same question type at maximum difficulty.
+
+5. Safe Audio Stop (`src/utils/audioManager.js`):
+   currentlyPlaying = false;
+   if (loopTimerId !== null) { window.clearInterval(loopTimerId); loopTimerId = null; }
+   activeNodes.forEach((node) => { try { node.stop(); node.disconnect(); } catch {} });
+   - If `loopTimerId` weren't cleared, new notes would keep starting every ~900ms
+     even after stopping existing oscillators.
+
+6. Stale-Closure Prevention in `App.jsx`:
+   const alarmsRef = useRef(alarms);
+   useEffect(() => { alarmsRef.current = alarms; }, [alarms]);
+   - If `evaluateTick` read `alarms` directly while the `useEffect` omitted
+     `alarms` from its dependencies, newly created alarms would never ring!
+
+================================================================================
+SECTION 13: LEARNING CHECKLIST & SELF-ASSESSMENT
+================================================================================
+
+Beginner Checklist:
+[ ] Explain why `package.json`, `vite.config.js`, and `index.html` exist.
+[ ] Trace how `main.jsx` renders `App.jsx` into `#root`.
+[ ] Explain props vs state with an example from `Dashboard` -> `AlarmCard`.
+[ ] Explain how `loadFromStorage` and `saveToStorage` persist JSON data.
+[ ] Explain how `Date` objects calculate countdowns and midnight rollovers.
+
+Intermediate Checklist:
+[ ] Trace the full 14-step lifecycle from creating an alarm to solving it.
+[ ] Explain why `findDueAlarm` uses `TRIGGER_WINDOW_MS` + `occurrenceKey`.
+[ ] Explain how `questionGenerator.js` avoids decimal division/percentage bugs.
+[ ] Explain every branch of `processIncorrectAttempt` in `adaptiveDifficulty.js`.
+[ ] Explain how `useEffect` cleanup prevents timer and listener leaks.
+
+Advanced Checklist:
+[ ] Explain why `App.jsx` mirrors state into `useRef` for `setInterval` ticks.
+[ ] Explain Web Audio `AudioContext`, `OscillatorNode`, `GainNode`, and autoplay.
+[ ] Explain how `heartbeat` + `visibilitychange` detect missed alarms after tab
+    suspension or closure.
+[ ] Defend why browser alarms cannot ring when closed or block OS shortcuts, and
+    design a Capacitor/backend migration path.
+
+Self-Assessment Prompts (Test Yourself Without Looking at the Code):
+1. Walk through what happens when an alarm is set for 06:30 AM and the current
+   time is 11:45 PM.
+2. What happens in memory and LocalStorage at the exact millisecond the user
+   submits the 3rd wrong answer?
+3. What happens if the user hits F5 (Refresh) while an alarm is actively ringing?
+4. Why does `ActiveAlarm` compute `remainingSeconds` from `triggeredAt` instead
+   of decrementing a state counter every second?
+5. If an interviewer asks "How would you add a 3-question streak requirement per
+   alarm?", which exact files and state objects would you update?
+================================================================================
